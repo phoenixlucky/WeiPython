@@ -1,6 +1,6 @@
 {
   "name": "wj-python-manager-client",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "private": true,
   "description": "WJ Python管理大师 Tauri desktop client",
   "author": "尉缭子科技",
@@ -18,20 +18,20 @@
     "test:frontend": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.6",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.19.2",
-    "@vitejs/plugin-vue": "^6.0.11",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   },
   "dependencies": {
     "@iconify-icons/logos": "^2.0.1",
     "@iconify-icons/ph": "^2.0.0",
     "@iconify/vue": "^5.0.1",
-    "@tauri-apps/api": "^2.12.5",
-    "@tauri-apps/plugin-dialog": "^2.8.4",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.46",
-    "vue-router": "^5.5.1"
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.5"
   }
 }

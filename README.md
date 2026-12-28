@@ -3,7 +3,7 @@
   <h1>WJ Python 管理大师</h1>
   <p>在一个桌面应用中管理 Python、Conda、虚拟环境和软件包</p>
   <p>
-    <a href="https://github.com/phoenixlucky/WeiPython/releases/tag/v3.2.1"><img src="https://img.shields.io/badge/版本-3.2.1-2563EB" alt="版本 3.2.1"></a>
+    <a href="https://github.com/phoenixlucky/WeiPython/releases/tag/v3.2.2"><img src="https://img.shields.io/badge/版本-3.2.2-2563EB" alt="版本 3.2.2"></a>
     <img src="https://img.shields.io/badge/平台-Windows-0A66C2" alt="平台 Windows">
     <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPL--3.0-4B5563" alt="GPL-3.0 许可证"></a>
   </p>
@@ -38,18 +38,18 @@ WJ Python 管理大师是一款面向 Windows 的本地 Python 环境管理工�
 
 ## 下载与启动
 
-当前版本：**3.2.1** · [前往 GitHub Releases 下载](https://github.com/phoenixlucky/WeiPython/releases/tag/v3.2.1)
+当前版本：**3.2.2** · [前往 GitHub Releases 下载](https://github.com/phoenixlucky/WeiPython/releases/tag/v3.2.2)
 
 - `*-setup.exe`：安装版，适合日常使用。
-- `WJPythonManager-3.2.1-x64-portable.exe`：Windows x64 便携版，无需安装。
+- `WJPythonManager-3.2.2-x64-portable.exe`：Windows x64 便携版，无需安装。
 
 首次启动后，打开左侧的“初始化配置”，按向导检查 Conda 并设置 Python 环境。
 
 ## 从源码运行
 
-开发环境需要 Node.js 24 或更高版本，以及 Rust 工具链。
+开发环境需要 Node.js 24 或更高版本。项目通过 `rust-toolchain.toml` 指定 Rust 1.100.1。
 
-依赖版本参考 [技术栈图谱](https://phoenixlucky.github.io/tech-stack-tree/index.html)：Tauri 2.12.7、Vue 3.5.46、Pinia 4.1.0、Vue Router 5.5.1、TypeScript 7.0.2、Vite 8.3.8。Vue 使用图谱所列 3.5.45 的后续补丁版本；具体安装版本由 `package-lock.json` 和 `src-tauri/Cargo.lock` 固定。
+项目参考[技术栈图谱](https://phoenixlucky.github.io/tech-stack-tree/)选用 Tauri 2.13.1、Tokio 1.54.2 和 serde 1.0.230。前端使用 Vue 3.5.47、Pinia 4.1.1、Vue Router 5.7.5、TypeScript 7.1.2 和 Vite 8.4.4。具体安装版本由 `package-lock.json` 和 `src-tauri/Cargo.lock` 固定。
 
 ```bash
 npm install
@@ -76,6 +76,8 @@ npm test
 ### 管理环境和 Python
 
 在“Conda”页面创建或克隆环境，查看路径、Python 版本和包数量，也可以导入或导出 YAML 配置。进入“虚拟环境”可创建或扫描 `venv` 和 `uv` 环境；在“Python 版本”页面扫描本机解释器，查询 Conda 可用版本，或升级受支持的 Python。
+
+在“虚拟环境”中选择 Python venv 或 uv，将创建模式设为“VS Code 自动发现”，再选择项目根目录。程序会在该目录下创建 `.venv`，已有同名目录时会停止，不会覆盖。用安装了 Python 扩展的 VS Code 打开项目根目录，在命令面板运行 `Python: Select Interpreter` 选择该环境。如果列表尚未更新，请刷新 Python 环境列表。
 
 系统 Python、Conda、`venv` 和 `uv` 环境彼此独立。请使用各自对应的管理方式维护。
 

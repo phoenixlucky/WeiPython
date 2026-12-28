@@ -20,6 +20,38 @@ const target = (path) => ({ targetType: "venv", path, name: path });
 const task = (status, output = "") => ({ taskId: "test-task", taskType: "package", status, message: status, progress: 100, output, command: "", startedAt: 0 });
 const environment = (name) => ({ name, prefix: name, python: "3.14", packageCount: 0, active: false });
 
+test("VS Code mode previews and submits a project .venv for both managers", async () => {
+  const { default: Panel } = await server.ssrLoadModule("/src/components/VenvPanel.vue");
+  const workspace = useWorkspaceStore();
+  const requests = [];
+  workspace.createVenv = async (request) => {
+    requests.push(request);
+    return task("completed");
+  };
+  let state;
+  await renderToString(createSSRApp({
+    ...Panel,
+    setup(props, context) {
+      state = Panel.setup(props, context);
+      return state;
+    },
+  }));
+  const { form, directory, finalPath, create } = state;
+  form.name = "custom";
+  directory.value = "D:/envs";
+  form.installMode = "vscode";
+  for (const manager of ["venv", "uv"]) {
+    form.manager = manager;
+    assert.equal(finalPath.value, "");
+    directory.value = "D:\\我的 项目";
+    assert.equal(finalPath.value, "D:\\我的 项目\\.venv");
+    await create();
+    assert.deepEqual(requests.at(-1), { manager, name: ".venv", targetPath: "D:\\我的 项目", pythonPath: "" });
+  }
+  form.installMode = "standard";
+  assert.equal(finalPath.value, "D:/envs/custom");
+});
+
 test("appearance saves only its patch and preserves paths saved by an installer", async () => {
   let disk = { tagline: "before", compactMode: false };
   invoke = async (command, args) => {

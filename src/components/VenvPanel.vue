@@ -13,10 +13,24 @@ const uvPath = ref("");
 const showScanPanel = ref(false);
 const confirmRequest = ref<{ title: string; message: string; confirmLabel: string; action: () => Promise<void> } | null>(null);
 const searchQuery = ref("");
+const projectMode = computed(() => form.installMode === "vscode");
+const projectDirectory = ref("");
+const directory = computed({
+  get: () => projectMode.value ? projectDirectory.value : form.targetPath,
+  set: (value: string) => {
+    if (projectMode.value) projectDirectory.value = value;
+    else form.targetPath = value;
+  },
+});
+const destination = computed(() => ({
+  name: projectMode.value ? ".venv" : form.name,
+  targetPath: directory.value.trim(),
+}));
 const finalPath = computed(() => {
-  if (!form.targetPath || !form.name) return "";
-  const separator = form.targetPath.includes("\\") ? "\\" : "/";
-  return form.targetPath.replace(/[\\/]+$/, "") + separator + form.name;
+  const { name, targetPath } = destination.value;
+  if (!targetPath || !name) return "";
+  const separator = targetPath.includes("\\") ? "\\" : "/";
+  return targetPath.replace(/[\\/]+$/, "") + separator + name;
 });
 const pythonOptions = computed(() => workspace.pythonVersions.map((entry) => {
   const marker = entry.lastIndexOf(" (");
@@ -57,8 +71,8 @@ const filteredVenvs = computed(() => {
 
 async function chooseTargetDirectory() {
   try {
-    const selected = await chooseDirectory(form.targetPath);
-    if (selected) form.targetPath = selected;
+    const selected = await chooseDirectory(directory.value);
+    if (selected) directory.value = selected;
   } catch (cause) { workspace.error = describeError(cause, "选择目标目录失败"); }
 }
 
@@ -71,15 +85,17 @@ async function chooseScanDirectory() {
 
 async function create() {
   const task = await workspace.createVenv({
-    name: form.name,
-    targetPath: form.targetPath,
+    ...destination.value,
     pythonPath: form.pythonPath,
     manager: form.manager,
   });
-  if (task?.status === "completed") regenerateDefaults();
+  if (task?.status === "completed") {
+    if (projectMode.value) projectDirectory.value = "";
+    else regenerateDefaults();
+  }
 }
 function confirmDelete(path: string, name: string) {
-  confirmRequest.value = { title: `删除虚拟环境“${name}”？`, message: "环境中的包和数据将被移除，此操作无法撤销。", confirmLabel: "确认删除", action: async () => { await workspace.deleteVenv(path); } };
+  confirmRequest.value = { title: `删除虚拟环境“${name}”？`, message: `将删除 ${path} 中的所有包和数据，此操作无法撤销。`, confirmLabel: "确认删除", action: async () => { await workspace.deleteVenv(path); } };
 }
 
 async function refreshUv() {
@@ -128,16 +144,23 @@ onMounted(async () => {
     <div class="workspace-columns">
       <article class="card form-card">
         <h2>创建环境</h2>
-        <label>环境名称<div class="input-action"><input v-model="form.name" placeholder="wj_uv_py3.15_a7k" :disabled="workspace.busy" /><button class="secondary" type="button" :disabled="workspace.busy" @click="generateDefaultName">生成默认名称</button></div></label>
-        <label>目标目录<div class="input-action"><input v-model="form.targetPath" placeholder="C:\\Users\\你的用户名\\venvs" /><button class="secondary" type="button" :disabled="workspace.busy" @click="chooseTargetDirectory">选择</button></div><small class="hint">推荐目录：{{ defaultDirectory || "读取中…" }}</small></label>
+        <label>创建工具<select v-model="form.manager" :disabled="workspace.busy" @change="!projectMode && generateDefaultName()"><option value="venv">Python venv</option><option value="uv">uv</option></select></label>
+        <label>创建模式<select v-model="form.installMode" :disabled="workspace.busy"><option value="standard">标准模式（自定义名称）</option><option value="vscode">VS Code 自动发现（项目 .venv）</option></select></label>
+        <p v-if="projectMode" class="hint">在项目根目录创建 .venv。用 VS Code 打开该目录后，可在“Python: Select Interpreter”中选择此环境。需要安装 Python 扩展。</p>
+        <label v-else>环境名称<div class="input-action"><input v-model="form.name" placeholder="wj_uv_py3.15_a7k" :disabled="workspace.busy" /><button class="secondary" type="button" :disabled="workspace.busy" @click="generateDefaultName">生成默认名称</button></div></label>
+        <label>{{ projectMode ? "项目根目录" : "目标目录" }}
+          <div class="input-action">
+            <input v-model="directory" :disabled="workspace.busy" :placeholder="projectMode ? '选择在 VS Code 中打开的文件夹' : defaultDirectory" />
+            <button class="secondary" type="button" :disabled="workspace.busy" @click="chooseTargetDirectory">选择</button>
+          </div>
+          <small v-if="!projectMode" class="hint">推荐目录：{{ defaultDirectory || "读取中…" }}</small>
+        </label>
         <p v-if="finalPath" class="hint">将创建到：{{ finalPath }}</p>
-        <label>创建工具<select v-model="form.manager" @change="generateDefaultName"><option value="venv">Python venv</option><option value="uv">uv</option></select></label>
-        <label v-if="form.manager === 'uv'">安装模式<select v-model="form.installMode"><option value="standard">标准 uv 环境</option><option value="vscode">VS Code 兼容模式（项目 .venv）</option></select></label>
         <div v-if="form.manager === 'uv'" class="uv-tools"><p class="hint">{{ uvPath ? '已检测到 uv：' + uvPath : '当前未检测到 uv，请前往“uv 管理”安装。' }}</p></div>
         <label>{{ form.manager === 'uv' ? 'Python 版本或路径（可选）' : 'Python 路径（可选）' }}<input v-model="form.pythonPath" list="python-options" :placeholder="form.manager === 'uv' ? '留空由 uv 自动选择并下载' : '留空时自动检测系统 Python'" /></label>
         <datalist id="python-options"><option v-for="item in pythonOptions" :key="item.path" :value="item.path">{{ item.version }}</option></datalist>
-        <p class="hint">{{ form.manager === 'uv' ? (form.installMode === 'vscode' ? '请将目标目录选择为 VS Code 项目根目录；名称建议使用 .venv，也可以自定义。' : 'uv 模式无需系统 Python；可填写 3.15、3.15.2 或解释器路径，找不到时 uv 会自动下载；可安装版本以 uv 支持为准。') : '留空时由程序自动选择系统 Python。' }}</p>
-        <button class="primary wide" :disabled="workspace.busy || !form.name || !form.targetPath || (form.manager === 'uv' && !uvPath)" @click="create">创建虚拟环境</button>
+        <p class="hint">{{ form.manager === 'uv' ? 'uv 模式无需系统 Python，可填写版本或解释器路径，找不到时 uv 会自动下载。' : '留空时由程序自动选择系统 Python。' }}</p>
+        <button class="primary wide" :disabled="workspace.busy || !finalPath || (form.manager === 'uv' && !uvPath)" @click="create">创建虚拟环境</button>
       </article>
       <article class="card">
         <div class="scan-toolbar"><div class="card-heading"><div><span class="eyebrow">Inventory</span><h2>已发现环境</h2></div><span>{{ workspace.venvs.length }} 个</span></div><button class="link-button" @click="showScanPanel = !showScanPanel">{{ showScanPanel ? "关闭" : "指定目录" }}</button></div>
