@@ -91,5 +91,6 @@ pub mod models {
         pub conda_version: Option<String>,
         pub base_python_version: Option<String>,
         pub root_prefix: Option<String>,
+        pub root_writable: Option<bool>,
     }
 }

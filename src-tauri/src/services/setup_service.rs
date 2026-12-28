@@ -26,7 +26,8 @@ pub async fn status() -> SetupStatus {
         } else { None };
         (conda_version, base_python_version, root_prefix)
     } else { (None, None, None) };
-    SetupStatus { conda_available: conda_path.is_some(), conda_path, recommended_install_path: default_install_path(), environment_count, platform_supported: cfg!(windows) && cfg!(target_arch = "x86_64"), conda_version, base_python_version, root_prefix }
+    let root_writable = root_prefix.as_deref().and_then(|root| conda_service::base_writable(std::path::Path::new(root)));
+    SetupStatus { conda_available: conda_path.is_some(), conda_path, recommended_install_path: default_install_path(), environment_count, platform_supported: cfg!(windows) && cfg!(target_arch = "x86_64"), conda_version, base_python_version, root_prefix, root_writable }
 }
 
 async fn install_miniconda(path: &str) -> Result<OperationResult, String> {

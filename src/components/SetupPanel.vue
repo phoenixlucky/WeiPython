@@ -26,6 +26,8 @@ interface SetupStatus {
   condaVersion?: string;
   basePythonVersion?: string;
   rootPrefix?: string;
+  rootWritable?: boolean | null;
+  platformSupported: boolean;
   environmentCount: number;
 }
 
@@ -49,6 +51,21 @@ async function chooseInstallDirectory() {
     const selected = await chooseDirectory(form.installPath);
     if (selected) form.installPath = selected;
   } catch (cause) { workspace.error = describeError(cause, "选择 Miniconda 安装目录失败"); }
+}
+
+const openingAdmin = ref(false);
+async function openAdminMaintenance() {
+  openingAdmin.value = true;
+  workspace.error = "";
+  workspace.message = "";
+  try {
+    await invokeCommand<void>("open_admin_maintenance");
+    workspace.message = "请在新窗口核对 Miniconda 安装目录，再点击「检查并无损升级」。";
+  } catch (cause) {
+    workspace.error = describeError(cause, "管理员窗口打开失败");
+  } finally {
+    openingAdmin.value = false;
+  }
 }
 
 async function upgradeConda() {
@@ -80,7 +97,13 @@ onMounted(refresh);
         <button class="primary wide" :disabled="workspace.busy || !form.installPath || status?.condaAvailable" @click="initialize">{{ workspace.busy ? '安装中…' : status?.condaAvailable ? 'Miniconda 已就绪' : '安装 Miniconda' }}</button>
       </article>
       <div class="aside-stack">
-        <article class="card setup-card"><div class="card-heading"><div><span class="eyebrow">System Maintenance</span><h2>Miniconda 维护</h2></div><span>{{ status?.condaAvailable ? '已连接' : '未检测到' }}</span></div><div class="maintenance-kv"><span>Conda 版本</span><strong>{{ status?.condaVersion || '-' }}</strong><span>base Python</span><strong>{{ status?.basePythonVersion || '-' }}</strong><span>安装目录</span><strong>{{ status?.rootPrefix || '-' }}</strong><span>已登记环境</span><strong>{{ status?.environmentCount ?? 0 }}</strong></div><p class="maintenance-note">{{ status?.condaAvailable ? '只更新 base 中的 Conda 核心包，不修改已有业务环境；升级前会自动备份 base 配置。' : '请先完成 Miniconda 初始化安装。' }}</p><button class="secondary wide" :disabled="workspace.busy || !status?.condaAvailable" @click="upgradeConda">检查并无损升级</button></article>
+        <article class="card setup-card"><div class="card-heading"><div><span class="eyebrow">System Maintenance</span><h2>Miniconda 维护</h2></div><span>{{ status?.condaAvailable ? '已连接' : '未检测到' }}</span></div><div class="maintenance-kv"><span>Conda 版本</span><strong>{{ status?.condaVersion || '-' }}</strong><span>base Python</span><strong>{{ status?.basePythonVersion || '-' }}</strong><span>安装目录</span><strong>{{ status?.rootPrefix || '-' }}</strong><span>已登记环境</span><strong>{{ status?.environmentCount ?? 0 }}</strong></div><p class="maintenance-note">{{ status?.condaAvailable ? '只更新 base 中的 Conda 核心包，不修改已有业务环境；升级前会自动备份 base 配置。' : '请先完成 Miniconda 初始化安装。' }}</p>
+          <template v-if="status?.rootWritable === false">
+            <p class="maintenance-note" role="status">当前进程无权写入 base。{{ status.platformSupported ? '请在管理员窗口核对安装目录，再点击升级。' : '请使用有写入权限的账号重试。' }}</p>
+            <button v-if="status.platformSupported" class="secondary wide" :disabled="workspace.busy || openingAdmin" @click="openAdminMaintenance">以管理员身份打开维护页</button>
+          </template>
+          <button v-else class="secondary wide" :disabled="workspace.busy || !status?.condaAvailable" @click="upgradeConda">检查并无损升级</button>
+        </article>
         <article class="card setup-card"><div class="card-heading"><div><h2>执行步骤</h2></div><span>{{ setupTask?.message || "等待开始" }}</span></div><TaskProgress v-if="setupTask" :value="setupTask.progress" :label="setupTask.message" /><ol class="setup-steps"><li v-for="step in steps" :key="step.label" :class="{ active: setupTask?.status === 'running' && setupTask.message === step.stage, complete: setupTask?.status === 'completed' || (setupTask?.status === 'running' && activeStep > steps.indexOf(step)) }">{{ step.label }}</li></ol></article>
       </div>
     </div>

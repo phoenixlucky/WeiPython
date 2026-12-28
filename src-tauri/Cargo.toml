@@ -20,5 +20,8 @@ tauri-plugin-dialog = "2.9.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["fs", "process", "macros", "rt-multi-thread", "sync", "io-util", "time"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]

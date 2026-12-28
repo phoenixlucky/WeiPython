@@ -186,6 +186,32 @@ async fn list_uncached() -> Result<Vec<CondaEnvironment>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn base_access_probe_preserves_history_and_handles_read_only_files() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("wj-base-probe-{}", std::process::id()));
+        let meta = root.join("conda-meta");
+        let history = meta.join("history");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&meta).unwrap();
+        assert_eq!(super::base_writable(&root), None);
+        assert!(!history.exists());
+        fs::write(&history, "original history").unwrap();
+        assert_eq!(super::base_writable(&root), Some(true));
+        let original = fs::metadata(&history).unwrap().permissions();
+        let mut readonly = original.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&history, readonly).unwrap();
+        let access = super::base_writable(&root);
+        fs::set_permissions(&history, original).unwrap();
+        assert_eq!(access, Some(false));
+        assert_eq!(fs::read_to_string(&history).unwrap(), "original history");
+        fs::remove_file(history).unwrap();
+        fs::remove_dir(meta).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
     use super::{is_conda_tos_error, parse_environment_list, parse_json_value, rewrite_clone_yaml};
     use crate::services::process_service::ProcessOutput;
 
@@ -568,7 +594,36 @@ pub async fn upgrade_python(name: String, version: String, channel: String) -> R
     Ok(OperationResult { ok: true, message: "Conda 环境 Python 升级完成".into(), command: result.command, output: result.stdout })
 }
 
+pub fn base_writable(root: &Path) -> Option<bool> {
+    // Check access without creating, truncating or writing Conda's transaction history.
+    match std::fs::OpenOptions::new().write(true).open(root.join("conda-meta/history")) {
+        Ok(_) => Some(true),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(false),
+        Err(_) => None,
+    }
+}
+
+fn base_permission_error(root: &Path) -> String {
+    let action = if cfg!(windows) {
+        "请在「初始化配置」中以管理员身份打开应用，核对安装目录后重试。若仍无法写入，请联系管理员检查目录权限。"
+    } else {
+        "请使用对该安装目录有写入权限的账号重试。"
+    };
+    format!("当前进程无权写入 Conda base 环境（{}）。{action}", root.display())
+}
+
 pub async fn upgrade_conda() -> Result<OperationResult, String> {
+    let program = conda_program().await?;
+    let root = Path::new(&program).parent().and_then(Path::parent);
+    if let Some(prefix) = root.filter(|path| base_writable(path) == Some(false)) {
+        return Err(base_permission_error(prefix));
+    }
+    let upgrade_error = |output: &crate::services::process_service::ProcessOutput, message: &str| {
+        if output.stdout.contains("EnvironmentNotWritableError") || output.stderr.contains("EnvironmentNotWritableError") {
+            return base_permission_error(root.unwrap_or(Path::new("base")));
+        }
+        failure(output, message)
+    };
     let before = run_conda(&["--version".into()]).await?;
     if !before.ok { return Err(failure(&before, "读取 Conda 版本失败")); }
     let args = vec!["install".into(), "-n".into(), "base".into(), "-c".into(), "defaults".into(), "conda".into(), "-y".into()];
@@ -579,7 +634,7 @@ pub async fn upgrade_conda() -> Result<OperationResult, String> {
             crate::services::task_service::set_output("需要先接受 Anaconda 官方软件源的服务条款。请在应用中确认后继续。");
             return Err("需要先接受 Anaconda 官方软件源的服务条款。确认后可继续升级。".into());
         }
-        return Err(failure(&check, "Conda 升级依赖检查失败"));
+        return Err(upgrade_error(&check, "Conda 升级依赖检查失败"));
     }
 
     tokio::fs::create_dir_all(export_directory()).await.map_err(|e| e.to_string())?;
@@ -588,7 +643,7 @@ pub async fn upgrade_conda() -> Result<OperationResult, String> {
     export("base".into(), backup.to_string_lossy().to_string()).await?;
     cleanup_stale_conda_transaction_files().await?;
     let result = run_conda(&args).await?;
-    if !result.ok { return Err(failure(&result, "升级 Conda 失败")); }
+    if !result.ok { return Err(format!("{}\n备份：{}", upgrade_error(&result, "升级 Conda 失败"), backup.display())); }
     let after = run_conda(&["--version".into()]).await?;
     let output = [result.stdout, result.stderr, format!("升级前：{}", before.stdout), format!("升级后：{}", after.stdout), format!("备份：{}", backup.display())].into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("\n");
     Ok(OperationResult { ok: true, message: "Conda 核心包升级完成".into(), command: result.command, output })

@@ -112,6 +112,39 @@ pub async fn read_wallpaper(path: String) -> Result<tauri::ipc::Response, String
 pub async fn get_setup_status() -> Result<SetupStatus, String> { Ok(crate::services::setup_service::status().await) }
 
 #[tauri::command]
+pub fn maintenance_startup() -> bool {
+    std::env::args_os().nth(1).is_some_and(|arg| arg == "--maintenance")
+}
+
+#[tauri::command]
+pub async fn open_admin_maintenance() -> Result<(), String> {
+    #[cfg(not(windows))]
+    return Err("请使用有写入权限的账号运行。".into());
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::core::w;
+        use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        if unsafe { IsUserAnAdmin() } != 0 {
+            return Err("当前已是管理员，请检查 base 目录权限。".into());
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+        // Only launch this executable with a fixed navigation flag. No automatic upgrade.
+        let result = unsafe {
+            ShellExecuteW(std::ptr::null_mut(), w!("runas"), path.as_ptr(), w!("--maintenance"),
+                std::ptr::null(), SW_SHOWNORMAL)
+        } as isize;
+        if result <= 32 {
+            return Err("未获得管理员授权或无法打开管理员窗口，未执行升级。".into());
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
 pub async fn initialize_environment(install_path: String) -> Result<OperationResult, String> { crate::services::setup_service::initialize(install_path).await }
 
 #[tauri::command]

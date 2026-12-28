@@ -15,6 +15,8 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::get_setup_status,
+            commands::maintenance_startup,
+            commands::open_admin_maintenance,
             commands::initialize_environment,
             commands::start_initialize_environment,
             commands::get_operation_task,

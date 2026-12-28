@@ -10,7 +10,7 @@ import SetupPanel from "@/components/SetupPanel.vue";
 import SettingsPanel from "@/components/SettingsPanel.vue";
 import UvPanel from "@/components/UvPanel.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
-import { isTauri } from "@/lib/tauri";
+import { invokeCommand, isTauri } from "@/lib/tauri";
 import TaskProgress from "@/components/TaskProgress.vue";
 
 const app = useAppStore();
@@ -65,6 +65,7 @@ function activateSsvip(skin = activeSkin.value) {
 onMounted(async () => {
   await app.loadSettings();
   if (isTauri) {
+    if (await invokeCommand<boolean>("maintenance_startup")) activePanel.value = "setup";
     await Promise.all([app.refresh(), workspace.loadVenvs()]);
     await workspace.loadProcesses().catch(() => undefined);
   } else {
